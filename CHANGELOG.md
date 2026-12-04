@@ -1,3 +1,9 @@
+# Unreleased
+
+## Features
+
+- **`GlassTabBar.indicatorDrag`, so the indicator can follow a swipe between pages:** A bar whose tabs select pages a reader can also swipe between (a `PageView`) can now have its indicator track the swipe the way UIKit's `UITabBar` does under a finger: held down, lifted, and moving with the pages. Pass a `ValueListenable<double?>` of the tab position (a fractional tab index, such as a `PageController`'s `page` while the pages are dragged): a value holds the indicator down over that position; `null` lets it go onto the nearest tab, and it settles back on `selectedIndex` when the host does not adopt that tab. A finger on the bar itself still leads. Available on `.bottom`, `.inline`, `.searchable` and `.minimizable`, through the shared `TabDragGestureMixin`.
+
 # 1.25.2
 
 A targeted bug-fix release adding `Escape`-key dismissal to `GlassPopover` and `GlassMenu` overlays, fixing `ProgressiveBlur` inside `GlassModalSheet` and other nested compositor passes, eliminating grid aliasing in `ProgressiveBlur` at larger blur radii, and aligning `shaders/progressive_blur.frag` with upstream `flutter/packages` (`cupertino_ui`).
