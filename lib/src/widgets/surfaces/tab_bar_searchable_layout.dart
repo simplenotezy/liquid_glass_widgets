@@ -128,6 +128,7 @@ class TabBarSearchableLayout extends StatefulWidget {
     this.adaptiveBrightness = false,
     this.onBrightnessChanged,
     this.brightnessOverride,
+    this.indicatorDrag,
   }) : assert(
           searchConfig == null || trailingButton == null,
           'TabBarSearchableLayout: searchConfig and trailingButton are mutually '
@@ -240,6 +241,9 @@ class TabBarSearchableLayout extends StatefulWidget {
   final bool adaptiveBrightness;
   final ValueChanged<Brightness>? onBrightnessChanged;
   final ValueListenable<Brightness>? brightnessOverride;
+
+  /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
+  final ValueListenable<double?>? indicatorDrag;
 
   @override
   State<TabBarSearchableLayout> createState() => _TabBarSearchableLayoutState();
@@ -1016,6 +1020,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                             height: animH,
                             child: SearchableTabIndicator(
                               key: _indicatorKey,
+                              indicatorDrag: widget.indicatorDrag,
                               quality: effectiveQuality,
                               backgroundQuality: effectiveBackgroundQuality,
                               visible: widget.showIndicator &&

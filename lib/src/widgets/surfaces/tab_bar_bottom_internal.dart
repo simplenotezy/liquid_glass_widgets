@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../../widgets/shared/glass_focus_region.dart';
 import '../../../constants/glass_defaults.dart';
@@ -574,6 +575,7 @@ class BottomBarExtraBtn extends StatelessWidget {
 /// - Dual rendering modes: [MaskingQuality.off] and [MaskingQuality.high]
 class TabIndicator extends StatefulWidget {
   const TabIndicator({
+    this.indicatorDrag,
     required this.childUnselected,
     required this.selectedTabBuilder,
     required this.tabIndex,
@@ -627,6 +629,9 @@ class TabIndicator extends StatefulWidget {
   /// Overrides the Impeller check in [supportsNativeLens] in tests.
   @visibleForTesting
   static bool? debugNativeLensSupported;
+
+  /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
+  final ValueListenable<double?>? indicatorDrag;
 
   final int tabIndex;
   final int tabCount;
@@ -709,6 +714,8 @@ class TabIndicatorState extends State<TabIndicator>
   @override
   int get tabIndex => widget.tabIndex;
   @override
+  ValueListenable<double?>? get indicatorDrag => widget.indicatorDrag;
+  @override
   bool get isPlatformViewBackdrop => widget.platformViewBackdrop;
   @override
   bool get enableBarPlatterMotion => widget.interactionScale != 1.0;
@@ -735,6 +742,7 @@ class TabIndicatorState extends State<TabIndicator>
   @override
   void didUpdateWidget(covariant TabIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
+    updateIndicatorDrag(oldWidget.indicatorDrag);
     updateTabAlignIfNeeded(oldWidget.tabIndex, oldWidget.tabCount);
 
     // Update cached shape if border radius changes
