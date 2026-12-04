@@ -7,6 +7,7 @@
 //
 // NOT part of the public API — do not export from liquid_glass_widgets.dart.
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 
@@ -47,6 +48,11 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
   /// Always invoked unconditionally — callers may use repeat-tap to trigger
   /// scroll-to-top or refresh on the active tab (issue #22).
   void notifyTabChanged(int index);
+
+  /// A tab position (a fractional tab index) the host drags the indicator to,
+  /// as a finger would; `null` while it does not. See
+  /// [GlassTabBar.indicatorDrag].
+  ValueListenable<double?>? get indicatorDrag => null;
 
   /// The axis the tabs run along: horizontal, except in iPhone Duo's vertical
   /// bar strip.
@@ -194,13 +200,65 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
     super.initState();
     tabXAlign = computeTabAlignment(tabIndex);
     WidgetsBinding.instance.pointerRouter.addGlobalRoute(_handleGlobalPointer);
+    indicatorDrag?.addListener(_onIndicatorDrag);
   }
 
   @override
   void dispose() {
+    indicatorDrag?.removeListener(_onIndicatorDrag);
     WidgetsBinding.instance.pointerRouter
         .removeGlobalRoute(_handleGlobalPointer);
     super.dispose();
+  }
+
+  // ── Host-driven drag ([indicatorDrag]) ────────────────────────────────────
+
+  /// Whether [indicatorDrag] holds the indicator down now.
+  bool _hostDragging = false;
+
+  /// The last tab position [indicatorDrag] gave, where a release settles.
+  double _hostPosition = 0.0;
+
+  /// Call from [didUpdateWidget] with the old widget's [indicatorDrag].
+  void updateIndicatorDrag(ValueListenable<double?>? old) {
+    if (identical(old, indicatorDrag)) return;
+    old?.removeListener(_onIndicatorDrag);
+    indicatorDrag?.addListener(_onIndicatorDrag);
+    if (_hostDragging && indicatorDrag?.value == null) _releaseHostDrag();
+  }
+
+  void _onIndicatorDrag() {
+    if (!mounted) return;
+    final position = indicatorDrag?.value;
+    if (position == null) {
+      if (_hostDragging) _applyDragResolution(_releaseHostDrag);
+      return;
+    }
+    // A finger on the bar itself leads.
+    if (_gestureActive) return;
+    _hostDragging = true;
+    _hostPosition = position;
+    final last = (tabCount - 1).toDouble();
+    final relX = last <= 0 ? 0.5 : (position / last).clamp(0.0, 1.0);
+    _applyDragResolution(() => setState(() {
+          tabIsDown = true;
+          tabIsDragging = true;
+          tabXAlign = relX * 2 - 1;
+        }));
+  }
+
+  /// Lets the indicator go onto the tab nearest the last position, or back
+  /// onto [tabIndex] when the host does not adopt it.
+  void _releaseHostDrag() {
+    if (!mounted || !_hostDragging) return;
+    _hostDragging = false;
+    final target = _hostPosition.round().clamp(0, tabCount - 1);
+    setState(() {
+      tabIsDragging = false;
+      tabIsDown = false;
+      tabXAlign = computeTabAlignment(target);
+    });
+    reconcileWithHost(target);
   }
 
   /// Global pointer listener to catch dropped touches over PlatformViews.

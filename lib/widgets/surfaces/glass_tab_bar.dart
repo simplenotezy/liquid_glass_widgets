@@ -251,6 +251,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     bool adaptiveBrightness = false,
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
+    ValueListenable<double?>? indicatorDrag,
   }) : this._(
           key: key,
           placement: _GlassTabBarPlacement.bottom,
@@ -310,6 +311,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           adaptiveBrightness: adaptiveBrightness,
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
+          indicatorDrag: indicatorDrag,
         );
 
   // ─── Inline constructor ────────────────────────────────────────────────────
@@ -396,6 +398,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     bool adaptiveBrightness = false,
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
+    ValueListenable<double?>? indicatorDrag,
     // Indicator snap spring — null keeps the shared default. Exposed so
     // inline hosts can match a reference feel (e.g. Apple Music's snappier
     // settle) without forking the physics.
@@ -454,6 +457,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           adaptiveBrightness: adaptiveBrightness,
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
+          indicatorDrag: indicatorDrag,
         );
 
   // ─── Searchable constructor ────────────────────────────────────────────────
@@ -535,6 +539,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     bool adaptiveBrightness = false,
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
+    ValueListenable<double?>? indicatorDrag,
   }) : this._(
           key: key,
           placement: _GlassTabBarPlacement.searchable,
@@ -606,6 +611,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           adaptiveBrightness: adaptiveBrightness,
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
+          indicatorDrag: indicatorDrag,
         );
 
   // ─── Minimizable constructor ───────────────────────────────────────────────
@@ -743,6 +749,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     bool adaptiveBrightness = false,
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
+    ValueListenable<double?>? indicatorDrag,
   }) : this._(
           key: key,
           placement: _GlassTabBarPlacement.minimizable,
@@ -815,6 +822,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           adaptiveBrightness: adaptiveBrightness,
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
+          indicatorDrag: indicatorDrag,
         );
 
   // ─── Private unified constructor (delegate target) ─────────────────────────
@@ -877,6 +885,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
       this.adaptiveBrightness = false,
       this.onBrightnessChanged,
       this.brightnessOverride,
+      this.indicatorDrag,
       this.bottomAccessoryPlacement,
       this.bottomAccessory,
       this.bottomAccessoryEnabled = true,
@@ -1178,6 +1187,16 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
 
   /// External brightness source that bypasses the content sampler.
   final ValueListenable<Brightness>? brightnessOverride;
+
+  /// Moves the indicator from outside the bar, as a finger dragging along it
+  /// would: while its value is a tab position (a fractional tab index, such as
+  /// a [PageController]'s `page` while its pages are swiped), the indicator
+  /// is held down and lifted over that position; back to `null`, it is let go
+  /// and settles on [selectedIndex].
+  ///
+  /// Lets a bar follow a swipe between the pages it selects, as iOS's does.
+  /// The bar's own drags and taps work as before.
+  final ValueListenable<double?>? indicatorDrag;
 
   // ---------------------------------------------------------------------------
   // Accessory / Mini-Player fields
@@ -1580,6 +1599,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       adaptiveBrightness: widget.adaptiveBrightness,
       onBrightnessChanged: widget.onBrightnessChanged,
       brightnessOverride: widget.brightnessOverride,
+      indicatorDrag: widget.indicatorDrag,
       scrollController: widget.scrollController,
       springDescription: widget.springDescription,
     );
@@ -1641,6 +1661,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       adaptiveBrightness: widget.adaptiveBrightness,
       onBrightnessChanged: widget.onBrightnessChanged,
       brightnessOverride: widget.brightnessOverride,
+      indicatorDrag: widget.indicatorDrag,
       springDescription: widget.springDescription,
       // No extra button in inline placement
     );
@@ -1738,6 +1759,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       adaptiveBrightness: widget.adaptiveBrightness,
       onBrightnessChanged: widget.onBrightnessChanged,
       brightnessOverride: widget.brightnessOverride,
+      indicatorDrag: widget.indicatorDrag,
     );
   }
 }

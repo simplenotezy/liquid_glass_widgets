@@ -96,6 +96,7 @@ class TabBarBottomLayout extends StatefulWidget {
     this.adaptiveBrightness = false,
     this.onBrightnessChanged,
     this.brightnessOverride,
+    this.indicatorDrag,
     this.scrollController,
     this.springDescription,
   });
@@ -170,6 +171,9 @@ class TabBarBottomLayout extends StatefulWidget {
   final bool adaptiveBrightness;
   final ValueChanged<Brightness>? onBrightnessChanged;
   final ValueListenable<Brightness>? brightnessOverride;
+
+  /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
+  final ValueListenable<double?>? indicatorDrag;
   final ScrollController? scrollController;
   final SpringDescription? springDescription;
 
@@ -389,6 +393,7 @@ class _TabBarBottomLayoutState extends State<TabBarBottomLayout> {
                       width: tabPillW,
                       height: widget.barHeight,
                       child: TabIndicator(
+                        indicatorDrag: widget.indicatorDrag,
                         quality: effectiveQuality,
                         backgroundQuality: effectiveBackgroundQuality,
                         springDescription: widget.springDescription,

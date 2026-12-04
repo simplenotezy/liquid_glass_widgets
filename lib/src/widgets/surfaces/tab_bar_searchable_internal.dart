@@ -9,6 +9,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../../constants/glass_defaults.dart';
 import '../../renderer/liquid_glass_renderer.dart';
@@ -116,6 +117,7 @@ class DismissPill extends StatelessWidget {
 /// the [collapsedLogoBuilder] and a tap dismisses search.
 class SearchableTabIndicator extends StatefulWidget {
   const SearchableTabIndicator({
+    this.indicatorDrag,
     required this.childUnselected,
     required this.selectedTabBuilder,
     required this.tabIndex,
@@ -156,6 +158,9 @@ class SearchableTabIndicator extends StatefulWidget {
     this.collapsedSemanticLabel,
     super.key,
   });
+
+  /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
+  final ValueListenable<double?>? indicatorDrag;
 
   final int tabIndex;
   final int tabCount;
@@ -250,6 +255,8 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
   @override
   int get tabIndex => widget.tabIndex;
   @override
+  ValueListenable<double?>? get indicatorDrag => widget.indicatorDrag;
+  @override
   bool get isPlatformViewBackdrop => widget.platformViewBackdrop;
   @override
   bool get enableBarPlatterMotion =>
@@ -281,6 +288,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
   @override
   void didUpdateWidget(covariant SearchableTabIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
+    updateIndicatorDrag(oldWidget.indicatorDrag);
     updateTabAlignIfNeeded(oldWidget.tabIndex, oldWidget.tabCount);
     if (oldWidget.barBorderRadius != widget.barBorderRadius) {
       _barShape = LiquidRoundedRectangle(borderRadius: widget.barBorderRadius);
