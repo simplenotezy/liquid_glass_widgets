@@ -129,6 +129,7 @@ class TabBarSearchableLayout extends StatefulWidget {
     this.onBrightnessChanged,
     this.brightnessOverride,
     this.indicatorDrag,
+    this.onIndicatorDrag,
   }) : assert(
           searchConfig == null || trailingButton == null,
           'TabBarSearchableLayout: searchConfig and trailingButton are mutually '
@@ -244,6 +245,10 @@ class TabBarSearchableLayout extends StatefulWidget {
 
   /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
   final ValueListenable<double?>? indicatorDrag;
+
+  /// Told where a finger dragging along the bar has the indicator; see
+  /// [GlassTabBar.onIndicatorDrag].
+  final ValueChanged<double?>? onIndicatorDrag;
 
   @override
   State<TabBarSearchableLayout> createState() => _TabBarSearchableLayoutState();
@@ -1021,6 +1026,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                             child: SearchableTabIndicator(
                               key: _indicatorKey,
                               indicatorDrag: widget.indicatorDrag,
+                              onIndicatorDrag: widget.onIndicatorDrag,
                               quality: effectiveQuality,
                               backgroundQuality: effectiveBackgroundQuality,
                               visible: widget.showIndicator &&

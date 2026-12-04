@@ -118,6 +118,7 @@ class DismissPill extends StatelessWidget {
 class SearchableTabIndicator extends StatefulWidget {
   const SearchableTabIndicator({
     this.indicatorDrag,
+    this.onIndicatorDrag,
     required this.childUnselected,
     required this.selectedTabBuilder,
     required this.tabIndex,
@@ -161,6 +162,10 @@ class SearchableTabIndicator extends StatefulWidget {
 
   /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
   final ValueListenable<double?>? indicatorDrag;
+
+  /// Told where a finger dragging along the bar has the indicator; see
+  /// [GlassTabBar.onIndicatorDrag].
+  final ValueChanged<double?>? onIndicatorDrag;
 
   final int tabIndex;
   final int tabCount;
@@ -256,6 +261,8 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
   int get tabIndex => widget.tabIndex;
   @override
   ValueListenable<double?>? get indicatorDrag => widget.indicatorDrag;
+  @override
+  ValueChanged<double?>? get onIndicatorDrag => widget.onIndicatorDrag;
   @override
   bool get isPlatformViewBackdrop => widget.platformViewBackdrop;
   @override

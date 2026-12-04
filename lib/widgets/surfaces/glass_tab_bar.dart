@@ -252,6 +252,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
     ValueListenable<double?>? indicatorDrag,
+    ValueChanged<double?>? onIndicatorDrag,
   }) : this._(
           key: key,
           placement: _GlassTabBarPlacement.bottom,
@@ -312,6 +313,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
           indicatorDrag: indicatorDrag,
+          onIndicatorDrag: onIndicatorDrag,
         );
 
   // ─── Inline constructor ────────────────────────────────────────────────────
@@ -399,6 +401,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
     ValueListenable<double?>? indicatorDrag,
+    ValueChanged<double?>? onIndicatorDrag,
     // Indicator snap spring — null keeps the shared default. Exposed so
     // inline hosts can match a reference feel (e.g. Apple Music's snappier
     // settle) without forking the physics.
@@ -458,6 +461,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
           indicatorDrag: indicatorDrag,
+          onIndicatorDrag: onIndicatorDrag,
         );
 
   // ─── Searchable constructor ────────────────────────────────────────────────
@@ -540,6 +544,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
     ValueListenable<double?>? indicatorDrag,
+    ValueChanged<double?>? onIndicatorDrag,
   }) : this._(
           key: key,
           placement: _GlassTabBarPlacement.searchable,
@@ -612,6 +617,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
           indicatorDrag: indicatorDrag,
+          onIndicatorDrag: onIndicatorDrag,
         );
 
   // ─── Minimizable constructor ───────────────────────────────────────────────
@@ -750,6 +756,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
     ValueListenable<double?>? indicatorDrag,
+    ValueChanged<double?>? onIndicatorDrag,
   }) : this._(
           key: key,
           placement: _GlassTabBarPlacement.minimizable,
@@ -823,6 +830,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
           indicatorDrag: indicatorDrag,
+          onIndicatorDrag: onIndicatorDrag,
         );
 
   // ─── Private unified constructor (delegate target) ─────────────────────────
@@ -886,6 +894,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
       this.onBrightnessChanged,
       this.brightnessOverride,
       this.indicatorDrag,
+      this.onIndicatorDrag,
       this.bottomAccessoryPlacement,
       this.bottomAccessory,
       this.bottomAccessoryEnabled = true,
@@ -1197,6 +1206,15 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
   /// Lets a bar follow a swipe between the pages it selects, as iOS's does.
   /// The bar's own drags and taps work as before.
   final ValueListenable<double?>? indicatorDrag;
+
+  /// Told where a finger dragging along the bar has the indicator, as a tab
+  /// position (a fractional tab index, in the terms [indicatorDrag] takes), on
+  /// every move of the drag; then `null` once it is let go, after
+  /// [onTabSelected] is told the tab it settles on.
+  ///
+  /// Lets a host move the pages the bar selects under the finger, as iOS's
+  /// tab bar moves its pages, then settle them as [onTabSelected] says.
+  final ValueChanged<double?>? onIndicatorDrag;
 
   // ---------------------------------------------------------------------------
   // Accessory / Mini-Player fields
@@ -1600,6 +1618,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       onBrightnessChanged: widget.onBrightnessChanged,
       brightnessOverride: widget.brightnessOverride,
       indicatorDrag: widget.indicatorDrag,
+      onIndicatorDrag: widget.onIndicatorDrag,
       scrollController: widget.scrollController,
       springDescription: widget.springDescription,
     );
@@ -1662,6 +1681,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       onBrightnessChanged: widget.onBrightnessChanged,
       brightnessOverride: widget.brightnessOverride,
       indicatorDrag: widget.indicatorDrag,
+      onIndicatorDrag: widget.onIndicatorDrag,
       springDescription: widget.springDescription,
       // No extra button in inline placement
     );
@@ -1760,6 +1780,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       onBrightnessChanged: widget.onBrightnessChanged,
       brightnessOverride: widget.brightnessOverride,
       indicatorDrag: widget.indicatorDrag,
+      onIndicatorDrag: widget.onIndicatorDrag,
     );
   }
 }

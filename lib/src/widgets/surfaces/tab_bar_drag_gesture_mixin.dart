@@ -54,6 +54,31 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
   /// [GlassTabBar.indicatorDrag].
   ValueListenable<double?>? get indicatorDrag => null;
 
+  /// Told where a finger dragging along the bar has the indicator, then
+  /// `null` once it is let go. See [GlassTabBar.onIndicatorDrag].
+  ValueChanged<double?>? get onIndicatorDrag => null;
+
+  /// Whether [onIndicatorDrag] was told a position, and not yet `null`.
+  bool _toldFingerDrag = false;
+
+  /// Tells [onIndicatorDrag] the tab position [tabXAlign] is at.
+  void _tellFingerDrag() {
+    final told = onIndicatorDrag;
+    if (told == null) return;
+    final last = (tabCount - 1).toDouble();
+    final position =
+        last <= 0 ? 0.0 : ((tabXAlign + 1) / 2 * last).clamp(0.0, last);
+    _toldFingerDrag = true;
+    told(position);
+  }
+
+  /// Tells [onIndicatorDrag] the finger's drag is over, when it was told one.
+  void _tellFingerDragOver() {
+    if (!_toldFingerDrag) return;
+    _toldFingerDrag = false;
+    onIndicatorDrag?.call(null);
+  }
+
   /// The axis the tabs run along: horizontal, except in iPhone Duo's vertical
   /// bar strip.
   Axis get tabAxis => Axis.horizontal;
@@ -291,6 +316,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
           _gestureId++;
           gestureEpoch++; // The old gesture recognizer is hopelessly wedged, kill it.
         });
+        _tellFingerDragOver();
       }
     }
   }
@@ -447,6 +473,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
       tabXAlign = alignmentFromGlobal(d.globalPosition);
       barSwayOffset = _computeEdgeOverdrag(d.globalPosition);
     });
+    _tellFingerDrag();
   }
 
   /// `onHorizontalDragUpdate` — track pointer during drag.
@@ -462,6 +489,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
       tabXAlign = alignmentFromGlobal(d.globalPosition);
       barSwayOffset = _computeEdgeOverdrag(d.globalPosition);
     });
+    _tellFingerDrag();
   }
 
   /// Applies a drag-resolution state change safely.
@@ -529,6 +557,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
       });
       notifyTabChanged(target);
       reconcileWithHost(target);
+      _tellFingerDragOver();
     });
   }
 
@@ -547,6 +576,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
         });
         notifyTabChanged(target);
         reconcileWithHost(target);
+        _tellFingerDragOver();
       });
     } else {
       // Not dragging (e.g. same-tab tap): reset indicator to exact tab center.
@@ -555,6 +585,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
           tabIsDown = false;
           tabXAlign = computeTabAlignment(tabIndex);
         });
+        _tellFingerDragOver();
       });
     }
   }
@@ -656,6 +687,7 @@ mixin TabDragGestureMixin<T extends StatefulWidget> on State<T> {
       });
       notifyTabChanged(target);
       reconcileWithHost(target);
+      _tellFingerDragOver();
     });
   }
 }
