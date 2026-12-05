@@ -330,6 +330,23 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
   SearchablePillLayout? _openLayout;
   double _morphTotalW = 0;
 
+  /// How far into a host-driven morph the tabs, slid off to the left until
+  /// then, fold to the circle. They fade out over the stretch before it
+  /// ([_kTabsFadeFrom]), and the circle fades in over the stretch after, so
+  /// the two never swap in one frame.
+  static const _kTabsFoldAt = 0.9;
+  static const _kTabsFadeFrom = 0.72;
+
+  /// How opaque the tab pill is at [morph]: faded across the fold.
+  static double _tabsOpacity(double? morph) {
+    if (morph == null) return 1;
+    if (morph >= _kTabsFoldAt) {
+      return ((morph - _kTabsFoldAt) / (1 - _kTabsFoldAt)).clamp(0.0, 1.0);
+    }
+    return ((_kTabsFoldAt - morph) / (_kTabsFoldAt - _kTabsFadeFrom))
+        .clamp(0.0, 1.0);
+  }
+
   /// The morph's last value while the host drives it.
   double? _morph;
 
@@ -1112,112 +1129,136 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                               resolvedUnselectedIconColor,
                         ),
                         builder: (context, child) {
-                          final curTabW = (_morphTabW ??
-                                  (_controller.pillsInitialized
-                                      ? _tabWCtrl.value
-                                      : targetTabW))
-                              .clamp(0.0, totalW);
-                          final curTabLeft = centeredTab
-                              ? ((maxTabW - curTabW) / 2).clamp(0.0, maxTabW)
-                              : 0.0;
+                          // While a host drives the morph the tabs stay as
+                          // they are, slid off to the left with the search
+                          // pill growing into their place, and fold to the
+                          // circle only at its end ([_kTabsFoldAt]).
+                          final morph = _morph;
+                          final closed = _closedLayout;
+                          final tabsFolded = searching &&
+                              (morph == null || morph >= _kTabsFoldAt);
+                          final slides = morph != null &&
+                              !tabsFolded &&
+                              closed != null &&
+                              !centeredTab;
+                          final curTabW = slides
+                              ? closed.targetTabW
+                              : (_morphTabW ??
+                                      (_controller.pillsInitialized
+                                          ? _tabWCtrl.value
+                                          : targetTabW))
+                                  .clamp(0.0, totalW);
+                          // Its right edge where the folding pill's would be.
+                          final curTabLeft = slides
+                              ? _morphTabW! - closed.targetTabW
+                              : centeredTab
+                                  ? ((maxTabW - curTabW) / 2)
+                                      .clamp(0.0, maxTabW)
+                                  : 0.0;
+                          final opacity = searching ? _tabsOpacity(morph) : 1.0;
                           return Positioned(
                             left: curTabLeft,
                             bottom: 0,
                             width: math.max(0.01, curTabW),
                             height: animH,
-                            child: SearchableTabIndicator(
-                              key: _indicatorKey,
-                              indicatorDrag: widget.indicatorDrag,
-                              onIndicatorDrag: widget.onIndicatorDrag,
-                              quality: effectiveQuality,
-                              backgroundQuality: effectiveBackgroundQuality,
-                              visible: widget.showIndicator &&
-                                  !searching &&
-                                  widget.extraButton?.selected != true,
-                              showDuringDragWhenHidden: widget.showIndicator &&
-                                  !searching &&
-                                  widget.extraButton?.selected == true,
-                              tabIndex: selectedIndex,
-                              tabCount: tabs.length,
-                              onTabChanged: onTabSelected,
-                              barHeight: animH,
-                              barBorderRadius: widget.barBorderRadius,
-                              indicatorBorderRadius:
-                                  widget.indicatorBorderRadius,
-                              tabPadding: widget.tabPadding,
-                              maskingQuality: widget.maskingQuality,
-                              magnification: widget.magnification,
-                              innerBlur: widget.innerBlur,
-                              indicatorColor: widget.indicatorColor,
-                              indicatorExpansion: widget.indicatorExpansion,
-                              indicatorSettings: widget.indicatorSettings,
-                              indicatorPinchStrength:
-                                  widget.indicatorPinchStrength,
-                              indicatorJelly: widget.indicatorJelly,
-                              lensOptics:
-                                  nativeLens ? widget.indicatorLens : null,
-                              backgroundKey: widget.backgroundKey,
-                              platformViewBackdrop: widget.platformViewBackdrop,
-                              passthroughOverPlatformView:
-                                  widget.passthroughOverPlatformView,
-                              isSearchActive: searching,
-                              collapsedSemanticLabel:
-                                  tabs[selectedIndex].semanticLabel ??
-                                      tabs[selectedIndex].label,
-                              nativePressHighlight: nativePressHighlight,
-                              interactionGlowColor:
-                                  widget.interactionBehavior.hasGlow
-                                      ? effectiveInteractionGlowColor
-                                      : const Color(0x00000000),
-                              interactionGlowRadius: glow.radius,
-                              interactionGlowBlurRadius:
-                                  effectiveGlowBlurRadius,
-                              interactionGlowSpreadRadius:
-                                  effectiveGlowSpreadRadius,
-                              interactionGlowOpacity: effectiveGlowOpacity,
-                              enableBackgroundAnimation:
-                                  widget.interactionBehavior.hasScale,
-                              backgroundPressScale: widget.pressScale,
-                              collapsedLogoBuilder:
-                                  widget.searchConfig?.collapsedLogoBuilder ??
-                                      (context) {
-                                        final currentTab = tabs[selectedIndex];
-                                        return Center(
-                                          child: IconTheme(
-                                            data: IconThemeData(
-                                              color: resolvedCollapsedIconColor,
-                                              size: widget.iconSize,
-                                            ),
-                                            child: currentTab.activeIcon ??
-                                                currentTab.icon ??
-                                                const SizedBox.shrink(),
+                            child: Opacity(
+                              opacity: opacity,
+                              child: SearchableTabIndicator(
+                                key: _indicatorKey,
+                                indicatorDrag: widget.indicatorDrag,
+                                onIndicatorDrag: widget.onIndicatorDrag,
+                                quality: effectiveQuality,
+                                backgroundQuality: effectiveBackgroundQuality,
+                                visible: widget.showIndicator &&
+                                    !tabsFolded &&
+                                    widget.extraButton?.selected != true,
+                                showDuringDragWhenHidden:
+                                    widget.showIndicator &&
+                                        !tabsFolded &&
+                                        widget.extraButton?.selected == true,
+                                tabIndex: selectedIndex,
+                                tabCount: tabs.length,
+                                onTabChanged: onTabSelected,
+                                barHeight: animH,
+                                barBorderRadius: widget.barBorderRadius,
+                                indicatorBorderRadius:
+                                    widget.indicatorBorderRadius,
+                                tabPadding: widget.tabPadding,
+                                maskingQuality: widget.maskingQuality,
+                                magnification: widget.magnification,
+                                innerBlur: widget.innerBlur,
+                                indicatorColor: widget.indicatorColor,
+                                indicatorExpansion: widget.indicatorExpansion,
+                                indicatorSettings: widget.indicatorSettings,
+                                indicatorPinchStrength:
+                                    widget.indicatorPinchStrength,
+                                indicatorJelly: widget.indicatorJelly,
+                                lensOptics:
+                                    nativeLens ? widget.indicatorLens : null,
+                                backgroundKey: widget.backgroundKey,
+                                platformViewBackdrop:
+                                    widget.platformViewBackdrop,
+                                passthroughOverPlatformView:
+                                    widget.passthroughOverPlatformView,
+                                isSearchActive: tabsFolded,
+                                collapsedSemanticLabel:
+                                    tabs[selectedIndex].semanticLabel ??
+                                        tabs[selectedIndex].label,
+                                nativePressHighlight: nativePressHighlight,
+                                interactionGlowColor:
+                                    widget.interactionBehavior.hasGlow
+                                        ? effectiveInteractionGlowColor
+                                        : const Color(0x00000000),
+                                interactionGlowRadius: glow.radius,
+                                interactionGlowBlurRadius:
+                                    effectiveGlowBlurRadius,
+                                interactionGlowSpreadRadius:
+                                    effectiveGlowSpreadRadius,
+                                interactionGlowOpacity: effectiveGlowOpacity,
+                                enableBackgroundAnimation:
+                                    widget.interactionBehavior.hasScale,
+                                backgroundPressScale: widget.pressScale,
+                                collapsedLogoBuilder: widget
+                                        .searchConfig?.collapsedLogoBuilder ??
+                                    (context) {
+                                      final currentTab = tabs[selectedIndex];
+                                      return Center(
+                                        child: IconTheme(
+                                          data: IconThemeData(
+                                            color: resolvedCollapsedIconColor,
+                                            size: widget.iconSize,
                                           ),
-                                        );
-                                      },
-                              onDismissSearch: () {
-                                if (widget.onMinimizedTabTap != null) {
-                                  widget.onMinimizedTabTap!();
-                                } else {
-                                  widget.searchConfig?.onSearchToggle(false);
-                                }
-                              },
-                              childUnselected: child!,
-                              selectedTabBuilder: (ctx, intensity, alignment) =>
-                                  _buildTabRow(
-                                context: ctx,
-                                isLight: isLight,
-                                dynamicLabelColor: dynamicLabelColor,
-                                tabs: tabs,
-                                selectedIndex: selectedIndex,
-                                onTabSelected: onTabSelected,
-                                selected: true,
-                                intensity: intensity,
-                                alignment: alignment,
-                                resolvedSelectedIconColor:
-                                    resolvedSelectedIconColor,
-                                resolvedUnselectedIconColor:
-                                    resolvedUnselectedIconColor,
-                                uniformScale: nativeLens,
+                                          child: currentTab.activeIcon ??
+                                              currentTab.icon ??
+                                              const SizedBox.shrink(),
+                                        ),
+                                      );
+                                    },
+                                onDismissSearch: () {
+                                  if (widget.onMinimizedTabTap != null) {
+                                    widget.onMinimizedTabTap!();
+                                  } else {
+                                    widget.searchConfig?.onSearchToggle(false);
+                                  }
+                                },
+                                childUnselected: child!,
+                                selectedTabBuilder:
+                                    (ctx, intensity, alignment) => _buildTabRow(
+                                  context: ctx,
+                                  isLight: isLight,
+                                  dynamicLabelColor: dynamicLabelColor,
+                                  tabs: tabs,
+                                  selectedIndex: selectedIndex,
+                                  onTabSelected: onTabSelected,
+                                  selected: true,
+                                  intensity: intensity,
+                                  alignment: alignment,
+                                  resolvedSelectedIconColor:
+                                      resolvedSelectedIconColor,
+                                  resolvedUnselectedIconColor:
+                                      resolvedUnselectedIconColor,
+                                  uniformScale: nativeLens,
+                                ),
                               ),
                             ),
                           );

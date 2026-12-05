@@ -43,6 +43,8 @@ void main() {
     await tester.pumpAndSettle();
     double searchW() => tester.getSize(find.byType(SearchPill)).width;
     final closed = searchW();
+    final tabsW = tester.getSize(find.byType(SearchableTabIndicator)).width;
+    final tabsLeft = tester.getTopLeft(find.byType(SearchableTabIndicator)).dx;
 
     // The open width, as the search opening by itself springs to it.
     rebuild(() => active = true);
@@ -64,10 +66,25 @@ void main() {
     await tester.pump();
     expect(searchW(), closeTo(closed + (open - closed) * 0.75, 0.5));
 
-    // Past halfway the host opens the search; the morph still places the pill.
+    // The host opens the search; the morph still places the pill.
     rebuild(() => active = true);
     await tester.pump();
     expect(searchW(), closeTo(closed + (open - closed) * 0.75, 0.5));
+
+    // The tabs stay unfolded at their own width, slid off to the left, their
+    // right edge just short of the search pill.
+    final tabs = find.byType(SearchableTabIndicator);
+    expect(tester.getSize(tabs).width, closeTo(tabsW, 0.5));
+    expect(tester.getTopLeft(tabs).dx, lessThan(tabsLeft - 20));
+    expect(
+        tester.state<SearchableTabIndicatorState>(tabs).widget.isSearchActive,
+        isFalse);
+    // At its end they fold to the circle.
+    morph.value = 1;
+    await tester.pump();
+    expect(tester.widget<SearchableTabIndicator>(tabs).isSearchActive, isTrue);
+    morph.value = 0.75;
+    await tester.pump();
 
     // Let go, it springs on from there to the open field.
     morph.value = null;

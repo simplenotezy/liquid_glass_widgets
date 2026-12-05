@@ -1216,9 +1216,11 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
   /// not, when the bar springs between them as [isSearchActive] changes.
   ///
   /// While it holds a value the widths and places of the tab pill and the
-  /// search pill follow it with no spring; what each pill holds (the tabs or
-  /// the folded circle, the icon or the field) still follows
-  /// [GlassSearchBarConfig] and the search being active. Back to `null`, they
+  /// search pill follow it with no spring. The tabs stay unfolded, sliding off
+  /// to the left as the search pill grows into their place; near its end they
+  /// fade out and the folded circle fades in, never swapping in one frame. The
+  /// search pill holds the icon or the field
+  /// as the search being active says. Back to `null`, they
   /// spring from where the morph left them to where the search being active
   /// puts them. Only [GlassTabBar.searchable] reads it.
   final ValueListenable<double?>? searchMorph;
