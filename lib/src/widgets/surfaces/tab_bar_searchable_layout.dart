@@ -342,6 +342,10 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
   /// field.
   static const _kSelectionLands = 0.35;
 
+  /// How far into a host-driven morph the travelling selection has lifted
+  /// into its glass lens.
+  static const _kSelectionLifted = 0.08;
+
   /// Between these the travelling selection fades out, as it lands.
   static const _kSelectionFadeFrom = 0.5;
   static const _kSelectionGone = 0.72;
@@ -370,6 +374,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
     required double floatY,
     required int selectedIndex,
     required int tabCount,
+    IndicatorLensOptics? lensOptics,
   }) {
     final morph = _morph;
     final closed = _closedLayout;
@@ -404,34 +409,50 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
         (isDark
             ? CupertinoColors.white.withValues(alpha: .1)
             : CupertinoColors.black.withValues(alpha: .1));
+    // Lifted as a finger lifts the tab bar's indicator: the glass lens it is
+    // while dragged, not its tinted resting pill. It lifts over the morph's
+    // first stretch and sinks back into the field as it fades.
+    final lift = (morph / _kSelectionLifted).clamp(0.0, 1.0) * fade;
+    final lens = lensOptics;
+    Widget pass({
+      required bool glass,
+      bool? innerShadow,
+      IndicatorLensOptics? optics,
+    }) =>
+        AnimatedGlassIndicator(
+          velocity: 0,
+          itemCount: 1,
+          alignment: Alignment.center,
+          thickness: lift,
+          quality: GlassQuality.standard,
+          indicatorColor: color,
+          isBackgroundIndicator: false,
+          paintBackground: false,
+          paintGlass: glass,
+          paintInnerShadow: innerShadow,
+          lensOptics: optics,
+          padding: EdgeInsets.all(4 * (1 - t)),
+          expansion: widget.indicatorExpansion,
+          settings: widget.indicatorSettings,
+          borderRadius: widget.indicatorBorderRadius ?? 9999,
+          pinchStrength: widget.indicatorPinchStrength,
+        );
     return Positioned(
       left: left,
       width: math.max(0.01, width),
       bottom: floatY * t,
       height: height,
       child: IgnorePointer(
-        child: Opacity(
-          opacity: fade,
-          // The indicator places itself in a Stack. Its inset closes as it
-          // lands, so it ends on the field's own outline, not inside it.
-          child: Stack(children: [
-            AnimatedGlassIndicator(
-              velocity: 0,
-              itemCount: 1,
-              alignment: Alignment.center,
-              thickness: 0,
-              quality: GlassQuality.standard,
-              indicatorColor: color,
-              isBackgroundIndicator: false,
-              paintGlass: false,
-              padding: EdgeInsets.all(4 * (1 - t)),
-              expansion: widget.indicatorExpansion,
-              settings: widget.indicatorSettings,
-              borderRadius: widget.indicatorBorderRadius ?? 9999,
-              pinchStrength: widget.indicatorPinchStrength,
-            ),
-          ]),
-        ),
+        // The indicator places itself in a Stack. Its inset closes as it
+        // lands, so it ends on the field's own outline, not inside it.
+        child: Stack(clipBehavior: Clip.none, children: [
+          if (lens == null)
+            pass(glass: true)
+          else ...[
+            pass(glass: true, innerShadow: false, optics: lens),
+            if (lift > 0.05) pass(glass: false, innerShadow: true),
+          ],
+        ]),
       ),
     );
   }
@@ -1466,6 +1487,8 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                             floatY: floatY,
                             selectedIndex: selectedIndex,
                             tabCount: tabs.length,
+                            lensOptics:
+                                nativeLens ? widget.indicatorLens : null,
                           ),
                         ),
 
