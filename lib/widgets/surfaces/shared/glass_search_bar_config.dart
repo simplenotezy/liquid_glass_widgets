@@ -45,6 +45,7 @@ class GlassSearchBarConfig {
     this.enableSuggestions = true,
     this.onTapOutside,
     this.autoFocusOnExpand = false,
+    this.keepsTextOnDismiss = false,
     this.expandWhenActive = true,
     this.showPill = true,
     this.showsCancelButton = true,
@@ -260,6 +261,14 @@ class GlassSearchBarConfig {
   ///   useful for modal or dedicated search screens where typing is the
   ///   immediate next action.
   final bool autoFocusOnExpand;
+
+  /// Whether the words stay in [controller] as the search is dismissed.
+  ///
+  /// - `false` (default): dismissing clears them, as iOS's search tab does.
+  /// - `true`: they stay, for a host that keeps a search's words until it is
+  ///   opened again, or that dismisses the field only for a moment (a morph
+  ///   driven by [GlassTabBar.searchMorph] passing back through halfway).
+  final bool keepsTextOnDismiss;
 
   /// Whether the search pill expands horizontally to fill the available width
   /// when search is active.

@@ -129,6 +129,7 @@ class TabBarSearchableLayout extends StatefulWidget {
     this.onBrightnessChanged,
     this.brightnessOverride,
     this.indicatorDrag,
+    this.searchMorph,
     this.onIndicatorDrag,
   }) : assert(
           searchConfig == null || trailingButton == null,
@@ -246,6 +247,10 @@ class TabBarSearchableLayout extends StatefulWidget {
   /// Moves the indicator from outside the bar; see [GlassTabBar.indicatorDrag].
   final ValueListenable<double?>? indicatorDrag;
 
+  /// How far the search is open while a host drives it; see
+  /// [GlassTabBar.searchMorph].
+  final ValueListenable<double?>? searchMorph;
+
   /// Told where a finger dragging along the bar has the indicator; see
   /// [GlassTabBar.onIndicatorDrag].
   final ValueChanged<double?>? onIndicatorDrag;
@@ -312,6 +317,69 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
 
   // D1: hoisted — avoids allocating a new _MergedListenable on every LayoutBuilder call.
   late Listenable _searchPillListenable;
+  late Listenable _tabPillListenable;
+
+  // ── Host-driven morph ([TabBarSearchableLayout.searchMorph]) ──────────────
+
+  /// Ticks as the morph moves, rebuilding the pills it places.
+  final _morphTick = ValueNotifier<int>(0);
+
+  /// The pills' widths and places closed and open, at the bar's width as last
+  /// laid out: what the morph runs between.
+  SearchablePillLayout? _closedLayout;
+  SearchablePillLayout? _openLayout;
+  double _morphTotalW = 0;
+
+  /// The morph's last value while the host drives it.
+  double? _morph;
+
+  /// Whether the pills spring from where a morph left them on the next layout.
+  bool _springFromMorph = false;
+
+  double _lerp(double a, double b) => a + (b - a) * (_morph ?? 0);
+
+  /// The tab pill's width while the morph runs; null while it does not.
+  double? get _morphTabW => _morph == null || _closedLayout == null
+      ? null
+      : _lerp(_closedLayout!.targetTabW, _openLayout!.targetTabW);
+
+  /// The search pill's width while the morph runs; null while it does not.
+  double? get _morphSearchW => _morph == null || _closedLayout == null
+      ? null
+      : _lerp(_closedLayout!.targetSearchW, _openLayout!.targetSearchW);
+
+  /// The search pill's right inset while the morph runs; null while it does not.
+  double? get _morphSearchRight {
+    if (_morph == null || _closedLayout == null) return null;
+    final closed = _closedLayout!, open = _openLayout!;
+    return _lerp(
+      _morphTotalW - closed.targetSearchLeft - closed.targetSearchW,
+      _morphTotalW - open.targetSearchLeft - open.targetSearchW,
+    );
+  }
+
+  void _onSearchMorph() {
+    if (!mounted) return;
+    final value = widget.searchMorph?.value?.clamp(0.0, 1.0).toDouble();
+    if (value == null) {
+      if (_morph == null) return;
+      // The springs take over from where the morph left the pills.
+      final tabW = _morphTabW, searchW = _morphSearchW;
+      final right = _morphSearchRight;
+      if (tabW != null) _tabWCtrl.value = tabW;
+      if (searchW != null) _searchWCtrl.value = searchW;
+      if (right != null) _searchRightCtrl.value = right;
+      _morph = null;
+      _springFromMorph = true;
+      setState(() {});
+      return;
+    }
+    _tabWCtrl.stop();
+    _searchWCtrl.stop();
+    _searchRightCtrl.stop();
+    _morph = value;
+    _morphTick.value++;
+  }
 
   @override
   void initState() {
@@ -372,8 +440,10 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
       value: _pillShown ? 1.0 : 0.0,
     );
     // D1: create once — the controllers never change after initState.
-    _searchPillListenable =
-        Listenable.merge([_searchRightCtrl, _searchWCtrl, _pillScaleCtrl]);
+    _searchPillListenable = Listenable.merge(
+        [_searchRightCtrl, _searchWCtrl, _pillScaleCtrl, _morphTick]);
+    _tabPillListenable = Listenable.merge([_tabWCtrl, _morphTick]);
+    widget.searchMorph?.addListener(_onSearchMorph);
     widget.scrollController?.addListener(_onScrollMaybeWhiten);
     widget.minimizeController?.attach(widget.scrollController);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -418,6 +488,11 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
       wasActive: old.isSearchActive,
       isActive: widget.isSearchActive,
     );
+    if (!identical(old.searchMorph, widget.searchMorph)) {
+      old.searchMorph?.removeListener(_onSearchMorph);
+      widget.searchMorph?.addListener(_onSearchMorph);
+      _onSearchMorph();
+    }
     // Spring the pill's appear/disappear scale when its presence changes.
     final oldPillShown = old.searchConfig != null
         ? old.searchConfig!.showPill
@@ -440,6 +515,8 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
 
   @override
   void dispose() {
+    widget.searchMorph?.removeListener(_onSearchMorph);
+    _morphTick.dispose();
     _tabWCtrl.dispose();
     _searchRightCtrl.dispose();
     _searchWCtrl.dispose();
@@ -643,27 +720,37 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                     hasDismiss &&
                     keyboardPresent;
 
-                final layout = _controller.computeLayout(
-                  totalW: totalW,
-                  searching: widget.isSearchActive,
-                  expandWhenActive:
-                      widget.searchConfig?.expandWhenActive ?? false,
-                  barHeight: widget.barHeight,
-                  searchBarHeight: widget.searchBarHeight,
-                  spacing: widget.spacing,
-                  hasDismiss: hasDismiss,
-                  dismissVisible: dismissVisible,
-                  collapsedTabWidth: widget.searchConfig?.collapsedTabWidth,
-                  tabPillAnchor: widget.tabPillAnchor,
-                  extraFullW: extraFullW,
-                  extraPos: extraPos,
-                  extraCollapsesOnSearch: extraCollapsesOnSearch,
-                  isKeyboardActive: isKeyboardActive,
-                  keyboardH: keyboardH,
-                  tabCount: widget.tabs.length,
-                  perTabWidth: widget.tabWidth,
-                  showPill: _pillShown,
-                );
+                SearchablePillLayout layoutWhile(bool searching) =>
+                    _controller.computeLayout(
+                      totalW: totalW,
+                      searching: searching,
+                      expandWhenActive:
+                          widget.searchConfig?.expandWhenActive ?? false,
+                      barHeight: widget.barHeight,
+                      searchBarHeight: widget.searchBarHeight,
+                      spacing: widget.spacing,
+                      hasDismiss: hasDismiss,
+                      dismissVisible: dismissVisible,
+                      collapsedTabWidth: widget.searchConfig?.collapsedTabWidth,
+                      tabPillAnchor: widget.tabPillAnchor,
+                      extraFullW: extraFullW,
+                      extraPos: extraPos,
+                      extraCollapsesOnSearch: extraCollapsesOnSearch,
+                      isKeyboardActive: isKeyboardActive,
+                      keyboardH: keyboardH,
+                      tabCount: widget.tabs.length,
+                      perTabWidth: widget.tabWidth,
+                      showPill: _pillShown,
+                    );
+                final layout = layoutWhile(widget.isSearchActive);
+                // What a host-driven morph runs between, at this width.
+                if (widget.searchMorph != null) {
+                  _morphTotalW = totalW;
+                  _closedLayout =
+                      widget.isSearchActive ? layoutWhile(false) : layout;
+                  _openLayout =
+                      widget.isSearchActive ? layout : layoutWhile(true);
+                }
 
                 final targetTabW = layout.targetTabW;
                 final targetSearchLeft = layout.targetSearchLeft;
@@ -712,12 +799,22 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                     );
                   });
                 } else if (_controller.pillsInitialized) {
-                  final retarget = _controller.checkRetarget(layout);
+                  final checked = _controller.checkRetarget(layout);
+                  // Left where a morph let go: every axis springs on.
+                  final fromMorph = _springFromMorph;
+                  _springFromMorph = false;
+                  final retarget = fromMorph
+                      ? const SpringRetarget(
+                          tabW: true, searchLeft: true, searchW: true)
+                      : checked;
                   final previousRight = _targetSearchRight;
-                  final rightChanged = previousRight == null ||
+                  final rightChanged = fromMorph ||
+                      previousRight == null ||
                       (targetSearchRight - previousRight).abs() > .001;
                   if (rightChanged) _targetSearchRight = targetSearchRight;
-                  if (retarget.tabW || rightChanged || retarget.searchW) {
+                  // While a host drives the morph, it places the pills.
+                  if (_morph == null &&
+                      (retarget.tabW || rightChanged || retarget.searchW)) {
                     final toTabW = targetTabW;
                     final toRight = targetSearchRight;
                     final toSearchW = targetSearchW;
@@ -799,13 +896,15 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                           if (pillScale < 0.02) {
                             return const SizedBox.shrink();
                           }
-                          final curSearchRight = (_controller.pillsInitialized
-                                  ? _searchRightCtrl.value
-                                  : targetSearchRight)
+                          final curSearchRight = (_morphSearchRight ??
+                                  (_controller.pillsInitialized
+                                      ? _searchRightCtrl.value
+                                      : targetSearchRight))
                               .clamp(0.0, totalW);
-                          final curSearchW = (_controller.pillsInitialized
-                                  ? _searchWCtrl.value
-                                  : targetSearchW)
+                          final curSearchW = (_morphSearchW ??
+                                  (_controller.pillsInitialized
+                                      ? _searchWCtrl.value
+                                      : targetSearchW))
                               .clamp(0.0, totalW);
 
                           final Widget pillChild;
@@ -930,13 +1029,15 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                         ListenableBuilder(
                           listenable: _searchPillListenable,
                           builder: (context, _) {
-                            final right = (_controller.pillsInitialized
-                                    ? _searchRightCtrl.value
-                                    : targetSearchRight)
+                            final right = (_morphSearchRight ??
+                                    (_controller.pillsInitialized
+                                        ? _searchRightCtrl.value
+                                        : targetSearchRight))
                                 .clamp(0.0, totalW);
-                            final width = (_controller.pillsInitialized
-                                    ? _searchWCtrl.value
-                                    : targetSearchW)
+                            final width = (_morphSearchW ??
+                                    (_controller.pillsInitialized
+                                        ? _searchWCtrl.value
+                                        : targetSearchW))
                                 .clamp(0.0, totalW);
                             final curSearchLeft =
                                 (totalW - right - width).clamp(0.0, totalW);
@@ -997,7 +1098,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                       //    childUnselected is passed as ListenableBuilder.child so the
                       //    unselected row is built once and reused across spring ticks.
                       ListenableBuilder(
-                        listenable: _tabWCtrl,
+                        listenable: _tabPillListenable,
                         child: _buildTabRow(
                           context: context,
                           isLight: isLight,
@@ -1011,9 +1112,10 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                               resolvedUnselectedIconColor,
                         ),
                         builder: (context, child) {
-                          final curTabW = (_controller.pillsInitialized
-                                  ? _tabWCtrl.value
-                                  : targetTabW)
+                          final curTabW = (_morphTabW ??
+                                  (_controller.pillsInitialized
+                                      ? _tabWCtrl.value
+                                      : targetTabW))
                               .clamp(0.0, totalW);
                           final curTabLeft = centeredTab
                               ? ((maxTabW - curTabW) / 2).clamp(0.0, maxTabW)

@@ -544,6 +544,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     ValueChanged<Brightness>? onBrightnessChanged,
     ValueListenable<Brightness>? brightnessOverride,
     ValueListenable<double?>? indicatorDrag,
+    ValueListenable<double?>? searchMorph,
     ValueChanged<double?>? onIndicatorDrag,
   }) : this._(
           key: key,
@@ -617,6 +618,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           onBrightnessChanged: onBrightnessChanged,
           brightnessOverride: brightnessOverride,
           indicatorDrag: indicatorDrag,
+          searchMorph: searchMorph,
           onIndicatorDrag: onIndicatorDrag,
         );
 
@@ -894,6 +896,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
       this.onBrightnessChanged,
       this.brightnessOverride,
       this.indicatorDrag,
+      this.searchMorph,
       this.onIndicatorDrag,
       this.bottomAccessoryPlacement,
       this.bottomAccessory,
@@ -1206,6 +1209,19 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
   /// Lets a bar follow a swipe between the pages it selects, as iOS's does.
   /// The bar's own drags and taps work as before.
   final ValueListenable<double?>? indicatorDrag;
+
+  /// How far the search is open, from 0 (the tabs and the search circle) to 1
+  /// (the field), while a host drives the morph between them itself, as a
+  /// swipe from the last page onto a search page does; `null` while it does
+  /// not, when the bar springs between them as [isSearchActive] changes.
+  ///
+  /// While it holds a value the widths and places of the tab pill and the
+  /// search pill follow it with no spring; what each pill holds (the tabs or
+  /// the folded circle, the icon or the field) still follows
+  /// [GlassSearchBarConfig] and the search being active. Back to `null`, they
+  /// spring from where the morph left them to where the search being active
+  /// puts them. Only [GlassTabBar.searchable] reads it.
+  final ValueListenable<double?>? searchMorph;
 
   /// Told where a finger dragging along the bar has the indicator, as a tab
   /// position (a fractional tab index, in the terms [indicatorDrag] takes), on
@@ -1707,6 +1723,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
     VoidCallback? onMinimizedTabTap,
   }) {
     return TabBarSearchableLayout(
+      searchMorph: widget.searchMorph,
       tabs: widget.tabs,
       selectedIndex: widget.selectedIndex,
       onTabSelected: widget.onTabSelected,

@@ -1066,9 +1066,9 @@ class SearchPillState extends State<SearchPill> {
         if (mounted && widget.isActive) _focusNode.requestFocus();
       });
     } else if (oldWidget.isActive && !widget.isActive) {
-      // Dismissed — unfocus and clear.
+      // Dismissed — unfocus and clear, unless the host keeps the words.
       _focusNode.unfocus();
-      _controller.clear();
+      if (!widget.config.keepsTextOnDismiss) _controller.clear();
     }
   }
 
