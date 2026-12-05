@@ -16,6 +16,7 @@ import '../../../types/glass_quality.dart';
 import '../../../utils/indicator_jelly.dart';
 import '../../../utils/indicator_lens.dart';
 import '../../../widgets/shared/adaptive_liquid_glass_layer.dart';
+import '../../../widgets/shared/animated_glass_indicator.dart';
 import '../../../widgets/shared/glass_accessibility_scope.dart';
 import '../../../widgets/shared/glass_content_aware_scope.dart';
 import '../../../theme/glass_theme_data.dart';
@@ -337,6 +338,18 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
   static const _kTabsFoldAt = 0.9;
   static const _kTabsFadeFrom = 0.72;
 
+  /// How far into a host-driven morph the travelling selection lands on the
+  /// field.
+  static const _kSelectionLands = 0.35;
+
+  /// Between these the travelling selection fades out, as it lands.
+  static const _kSelectionFadeFrom = 0.5;
+  static const _kSelectionGone = 0.72;
+
+  /// How far into a host-driven morph the selected tab's icon leaves its
+  /// label for the circle.
+  static const _kIconLeavesAt = 0.6;
+
   /// How opaque the tab pill is at [morph]: faded across the fold.
   static double _tabsOpacity(double? morph) {
     if (morph == null) return 1;
@@ -345,6 +358,141 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
     }
     return ((_kTabsFoldAt - morph) / (_kTabsFoldAt - _kTabsFadeFrom))
         .clamp(0.0, 1.0);
+  }
+
+  /// The selected tab's highlight while a host drives the morph: it leaves
+  /// its tab as the tabs slide off, glides over onto the growing field
+  /// ([_kSelectionLands] of the way in), and fades out as it lands.
+  Widget _travellingSelection(
+    BuildContext context, {
+    required double totalW,
+    required double height,
+    required double floatY,
+    required int selectedIndex,
+    required int tabCount,
+  }) {
+    final morph = _morph;
+    final closed = _closedLayout;
+    final tabW = _morphTabW;
+    final searchW = _morphSearchW;
+    final searchRight = _morphSearchRight;
+    if (morph == null ||
+        morph >= _kTabsFoldAt ||
+        closed == null ||
+        tabW == null ||
+        searchW == null ||
+        searchRight == null ||
+        tabCount == 0) {
+      return const SizedBox.shrink();
+    }
+    // Where the tab pill and the field are this frame (see the pills above).
+    final slotW = closed.targetTabW / tabCount;
+    final fromLeft = tabW - closed.targetTabW + selectedIndex * slotW;
+    final toLeft = totalW - searchRight - searchW;
+    // A quick sweep onto the field; from there it is the field's outline.
+    final t = Curves.easeInOutCubic
+        .transform((morph / _kSelectionLands).clamp(0.0, 1.0));
+    final left = fromLeft + (toLeft - fromLeft) * t;
+    final width = slotW + (searchW - slotW) * t;
+    // Gone soon after it lands, before the field settles under it.
+    final fade = 1 -
+        ((morph - _kSelectionFadeFrom) /
+                (_kSelectionGone - _kSelectionFadeFrom))
+            .clamp(0.0, 1.0);
+    final isDark = GlassTheme.brightnessOf(context) == Brightness.dark;
+    final color = widget.indicatorColor ??
+        (isDark
+            ? CupertinoColors.white.withValues(alpha: .1)
+            : CupertinoColors.black.withValues(alpha: .1));
+    return Positioned(
+      left: left,
+      width: math.max(0.01, width),
+      bottom: floatY * t,
+      height: height,
+      child: IgnorePointer(
+        child: Opacity(
+          opacity: fade,
+          // The indicator places itself in a Stack. Its inset closes as it
+          // lands, so it ends on the field's own outline, not inside it.
+          child: Stack(children: [
+            AnimatedGlassIndicator(
+              velocity: 0,
+              itemCount: 1,
+              alignment: Alignment.center,
+              thickness: 0,
+              quality: GlassQuality.standard,
+              indicatorColor: color,
+              isBackgroundIndicator: false,
+              paintGlass: false,
+              padding: EdgeInsets.all(4 * (1 - t)),
+              expansion: widget.indicatorExpansion,
+              settings: widget.indicatorSettings,
+              borderRadius: widget.indicatorBorderRadius ?? 9999,
+              pinchStrength: widget.indicatorPinchStrength,
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// The selected tab's icon in the unselected tab row.
+  final GlobalKey _selectedIconKey = GlobalKey();
+
+  /// The selected tab's icon's centre in the tab pill, read as a morph starts.
+  Offset? _selectedIconAt;
+
+  /// The selected tab's icon while a host drives the morph: drawn on its own,
+  /// it rides the tabs sliding off and glides into the circle they fold to,
+  /// where the circle's own icon takes over in the same place.
+  Widget _travellingTabIcon({
+    required double height,
+    required double floatY,
+    required GlassTab tab,
+    required Color from,
+    required Color to,
+  }) {
+    final morph = _morph;
+    final closed = _closedLayout;
+    final tabW = _morphTabW;
+    if (morph == null || closed == null || tabW == null) {
+      return const SizedBox.shrink();
+    }
+    final at = _selectedIconAt ??= () {
+      final icon = _selectedIconKey.currentContext?.findRenderObject();
+      final pill = _indicatorKey.currentContext?.findRenderObject();
+      if (icon is! RenderBox || pill is! RenderBox) return null;
+      if (!icon.hasSize || !pill.hasSize) return null;
+      return icon.localToGlobal(icon.size.center(Offset.zero)) -
+          pill.localToGlobal(Offset.zero);
+    }();
+    if (at == null) return const SizedBox.shrink();
+    // With its label in the tabs until they start to fade, then on its own.
+    final t = Curves.easeInOutCubic.transform(
+        ((morph - _kIconLeavesAt) / (_kTabsFoldAt - _kIconLeavesAt))
+            .clamp(0.0, 1.0));
+    // From where it sits in the sliding tabs to the folding circle's centre.
+    final fromX = tabW - closed.targetTabW + at.dx;
+    final toX = tabW / 2;
+    final x = fromX + (toX - fromX) * t;
+    final y = at.dy + (height / 2 - at.dy) * t;
+    final size = widget.iconSize;
+    final color = Color.lerp(from, to, t)!;
+    return Positioned(
+      left: x - size,
+      // The tab pill stands on the bar's floor, [floatY] below its top.
+      top: floatY + y - size,
+      width: size * 2,
+      height: size * 2,
+      child: IgnorePointer(
+        child: Center(
+          child: IconTheme(
+            data: IconThemeData(color: color, size: size),
+            child: tab.activeIcon ?? tab.icon ?? const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
   }
 
   /// The morph's last value while the host drives it.
@@ -387,6 +535,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
       if (searchW != null) _searchWCtrl.value = searchW;
       if (right != null) _searchRightCtrl.value = right;
       _morph = null;
+      _selectedIconAt = null;
       _springFromMorph = true;
       setState(() {});
       return;
@@ -394,8 +543,11 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
     _tabWCtrl.stop();
     _searchWCtrl.stop();
     _searchRightCtrl.stop();
+    final starts = _morph == null;
     _morph = value;
     _morphTick.value++;
+    // The tab rows hide the selected icon while the morph runs.
+    if (starts) setState(() {});
   }
 
   @override
@@ -928,6 +1080,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                           if (widget.searchConfig != null) {
                             pillChild = SearchPill(
                               config: widget.searchConfig!,
+                              openWidth: _openLayout?.targetSearchW,
                               nativePressHighlight: nativePressHighlight,
                               isActive: searching,
                               barBorderRadius: widget.barBorderRadius,
@@ -1169,8 +1322,11 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                                 onIndicatorDrag: widget.onIndicatorDrag,
                                 quality: effectiveQuality,
                                 backgroundQuality: effectiveBackgroundQuality,
+                                // Mid-morph the selection leaves the tabs for
+                                // the field ([_travellingSelection]).
                                 visible: widget.showIndicator &&
                                     !tabsFolded &&
+                                    !slides &&
                                     widget.extraButton?.selected != true,
                                 showDuringDragWhenHidden:
                                     widget.showIndicator &&
@@ -1264,6 +1420,36 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                           );
                         },
                       ),
+
+                      // 3½. The selection, travelling from its tab to the
+                      // field while a host drives the morph.
+                      if (widget.showIndicator &&
+                          widget.searchConfig != null &&
+                          !centeredTab)
+                        ListenableBuilder(
+                          listenable: _searchPillListenable,
+                          builder: (context, _) => _travellingSelection(
+                            context,
+                            totalW: totalW,
+                            height: animH,
+                            floatY: floatY,
+                            selectedIndex: selectedIndex,
+                            tabCount: tabs.length,
+                          ),
+                        ),
+
+                      // 3¾. The selected tab's icon, on its way to the circle.
+                      if (!centeredTab && tabs.isNotEmpty)
+                        ListenableBuilder(
+                          listenable: _tabPillListenable,
+                          builder: (context, _) => _travellingTabIcon(
+                            height: animH,
+                            floatY: floatY,
+                            tab: tabs[selectedIndex],
+                            from: resolvedSelectedIconColor,
+                            to: resolvedCollapsedIconColor,
+                          ),
+                        ),
 
                       // 4. Dismiss × pill
                       if (hasDismiss &&
@@ -1500,6 +1686,10 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
     Alignment alignment = Alignment.center,
     bool uniformScale = false,
   }) {
+    // While a host drives the morph the selected tab's icon travels on its
+    // own ([_travellingTabIcon]); its place in the tabs stays empty.
+    final hidesSelectedIcon =
+        _morph != null && widget.tabPillAnchor != GlassTabPillAnchor.center;
     if (selected) {
       final scale = ui.lerpDouble(1.0, widget.magnification, intensity) ?? 1.0;
       final currentTabFloat = ((alignment.x + 1) / 2) * tabs.length;
@@ -1549,6 +1739,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                             glowSpreadRadius: widget.glowSpreadRadius,
                             glowOpacity: widget.glowOpacity,
                             onTap: null,
+                            hidesIcon: hidesSelectedIcon && i == selectedIndex,
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -1586,6 +1777,8 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
               // Pointer selection stays with the indicator; this is the tap
               // action a screen reader and the keyboard activate.
               semanticOnTap: () => onTabSelected(i),
+              iconKey: i == selectedIndex ? _selectedIconKey : null,
+              hidesIcon: hidesSelectedIcon && i == selectedIndex,
             ),
           ),
       ],

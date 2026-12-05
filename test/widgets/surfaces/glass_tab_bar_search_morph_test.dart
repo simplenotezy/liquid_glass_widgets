@@ -96,6 +96,69 @@ void main() {
     expect(searchW(), closeTo(open, 0.5));
   });
 
+  testWidgets(
+      'mid-morph one search icon rides the field\'s leading edge, and the '
+      'selected tab\'s icon glides on its own into the circle the tabs fold to',
+      (tester) async {
+    final morph = ValueNotifier<double?>(null);
+    addTearDown(morph.dispose);
+    await tester.pumpWidget(createTestApp(
+      child: GlassTabBar.searchable(
+        tabs: _tabs,
+        selectedIndex: 2,
+        onTabSelected: (_) {},
+        maskingQuality: MaskingQuality.off,
+        isSearchActive: true,
+        searchMorph: morph,
+        searchConfig: GlassSearchBarConfig(
+          onSearchToggle: (_) {},
+          expandWhenActive: true,
+          autoFocusOnExpand: false,
+        ),
+      ),
+    ));
+    morph.value = 0;
+    await tester.pump();
+    final search = find.byIcon(CupertinoIcons.search);
+    final saved = find.byIcon(CupertinoIcons.bookmark);
+    // The selected tab's own icon, measured before it leaves.
+    final restingSaved = tester.getCenter(saved.first);
+
+    for (final at in [0.3, 0.6, 0.8]) {
+      morph.value = at;
+      await tester.pump();
+      // One search icon, between the pill's centre, where the circle has
+      // it, and its place in the field.
+      expect(search, findsOneWidget);
+      final pill = tester.getRect(find.byType(SearchPill));
+      final x = tester.getCenter(search).dx;
+      expect(x, greaterThanOrEqualTo(pill.left + pill.height / 2 - 0.5));
+      expect(x, lessThanOrEqualTo(pill.center.dx + 0.5));
+      // The selected tab's icon, drawn once where it shows.
+      final shown = saved.evaluate().where((e) {
+        final opacity = e.findAncestorWidgetOfExactType<Opacity>();
+        return opacity == null || opacity.opacity > 0;
+      });
+      expect(shown, hasLength(1), reason: 'at $at');
+    }
+
+    // Open, it has settled a pill's height from the field's left edge.
+    morph.value = 1;
+    await tester.pump();
+    final open = tester.getRect(find.byType(SearchPill));
+    expect(
+        tester.getCenter(search).dx, closeTo(open.left + open.height / 2, 0.5));
+
+    // On its way it has left the tabs for the bar's middle line.
+    morph.value = 0.8;
+    await tester.pump();
+    // Drawn after the tabs, over them.
+    final travelling = tester.getCenter(saved.last);
+    final bar = tester.getRect(find.byType(SearchableTabIndicator));
+    expect(travelling.dy, greaterThan(restingSaved.dy));
+    expect(travelling.dy, lessThanOrEqualTo(bar.center.dy + 0.5));
+  });
+
   for (final keeps in [false, true]) {
     testWidgets(
         'dismissed, the words ${keeps ? 'stay' : 'are cleared'} with '

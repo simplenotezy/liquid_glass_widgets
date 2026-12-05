@@ -8,6 +8,8 @@
 // None of these widgets are part of the public API.
 // ignore_for_file: deprecated_member_use
 
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 
@@ -963,6 +965,7 @@ class SearchPill extends StatefulWidget {
     this.interactionGlowOpacity = 1,
     this.platformViewBackdrop = false,
     this.iconColor,
+    this.openWidth,
   });
 
   final GlassSearchBarConfig config;
@@ -972,6 +975,11 @@ class SearchPill extends StatefulWidget {
   final bool enableBackgroundAnimation;
   final double? backgroundPressScale;
   final Color? iconColor;
+
+  /// The pill's width once open, if the host knows it: the search icon
+  /// glides from the circle's centre to its place in the field as the pill
+  /// widens towards it. Without it the icon keeps to the leading edge.
+  final double? openWidth;
 
   /// Render the pill's glass via the live BackdropFilter path so it composites
   /// over a PlatformView.
@@ -1179,7 +1187,10 @@ class SearchPillState extends State<SearchPill> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        const kExpandThreshold = 90.0;
+        // The field's row needs the icon's circle, its gap and right inset,
+        // and room for the trailing slot and a little text.
+        final kExpandThreshold = math.max(
+            90.0, _textLeft(w, constraints.maxHeight) + 16 + _kFieldMinWidth);
 
         if (!widget.isActive || w < kExpandThreshold) {
           final isOval = (w - constraints.maxHeight).abs() < 2;
@@ -1228,15 +1239,12 @@ class SearchPillState extends State<SearchPill> {
                       quality: widget.quality,
                       platformViewBackdrop: widget.platformViewBackdrop,
                       child: _pressHighlight(
-                        child: Center(
-                          // IconTheme ensures custom searchIcon widgets inherit
-                          // the resolved color. The fallback Icon also sets
-                          // color: explicitly for belt-and-braces safety.
-                          child: IconTheme(
-                            data: IconThemeData(color: iconColor),
-                            child: widget.config.searchIcon ??
-                                Icon(CupertinoIcons.search, color: iconColor),
-                          ),
+                        // Where the open field draws it too, so widening into
+                        // the field never swaps one icon for another.
+                        child: Stack(
+                          children: [
+                            _leadingIcon(iconColor, w, constraints.maxHeight),
+                          ],
                         ),
                       ),
                     ),
@@ -1246,7 +1254,8 @@ class SearchPillState extends State<SearchPill> {
               IgnorePointer(
                 child: Opacity(
                   opacity: 0,
-                  child: _buildExpanded(iconColor, micColor),
+                  child:
+                      _buildExpanded(iconColor, micColor, leadingIcon: false),
                 ),
               ),
             ],
@@ -1318,7 +1327,49 @@ class SearchPillState extends State<SearchPill> {
     widget.config.onChanged?.call('');
   }
 
-  Widget _buildExpanded(Color iconColor, Color micColor) {
+  /// The search icon, centred in a circle as wide as the pill is tall at its
+  /// leading edge: where the collapsed circle has it, so the one icon rides
+  /// that edge as the circle widens into the field.
+  /// Where the search icon's centre sits in a pill [width] wide: the
+  /// circle's centre while it is one, gliding to a circle's width from the
+  /// leading edge as the pill widens towards [SearchPill.openWidth], and
+  /// settling there.
+  double _iconCentre(double width, double height) {
+    final open = widget.openWidth;
+    if (open == null || open <= height + 1) return height / 2;
+    final p = ((width - height) / (open - height)).clamp(0.0, 1.0);
+    final settled = Curves.easeInOutCubic.transform(p);
+    return width / 2 + (height / 2 - width / 2) * settled;
+  }
+
+  /// Where the field's text starts: after the icon, wherever it is.
+  double _textLeft(double width, double height) =>
+      _iconCentre(width, height) + _kLeadingIconHalf + 8;
+
+  Widget _leadingIcon(Color iconColor, double width, double height) {
+    return Positioned(
+      left: _iconCentre(width, height) - height / 2,
+      top: 0,
+      bottom: 0,
+      width: height,
+      child: Center(
+        // IconTheme ensures custom searchIcon widgets inherit the resolved
+        // color. The fallback Icon also sets color: explicitly for
+        // belt-and-braces safety.
+        child: IconTheme(
+          data: IconThemeData(color: iconColor),
+          child: widget.config.searchIcon ??
+              Icon(CupertinoIcons.search, color: iconColor),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpanded(
+    Color iconColor,
+    Color micColor, {
+    bool leadingIcon = true,
+  }) {
     final config = widget.config;
     // Eagerly resolve any CupertinoDynamicColor against the glass brightness
     // cascade. CupertinoColors.label.resolveFrom calls
@@ -1414,48 +1465,98 @@ class SearchPillState extends State<SearchPill> {
       );
     }
 
-    // The expanded pill content.
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+    // The expanded pill content: the collapsed circle's own icon at the
+    // leading edge (see [_leadingIcon]), the field after it.
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
         children: [
-          Icon(CupertinoIcons.search, color: iconColor, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: CupertinoTextField(
-              key: _textFieldKey,
-              controller: _controller,
-              focusNode: _focusNode,
-              autofocus: false,
-              onTap: config.onSearchFieldTap,
-              onChanged: config.onChanged,
-              onSubmitted: config.onSubmitted,
-              onTapOutside: config.onTapOutside,
-              textInputAction: config.textInputAction,
-              keyboardType: config.keyboardType,
-              autocorrect: config.autocorrect,
-              enableSuggestions: config.enableSuggestions,
-              style: effectiveTextStyle,
-              // When null, Flutter's standard cursor-color resolution
-              // kicks in (textSelectionTheme → Cupertino primaryColor
-              // on iOS → colorScheme.primary). Callers wanting the
-              // pre-0.13.0 "cursor matches textColor" behaviour pass
-              // `cursorColor: textColor` explicitly via [config].
-              cursorColor: config.cursorColor,
-              placeholder: config.hintText,
-              placeholderStyle: effectivePlaceholderStyle,
-              padding: EdgeInsets.zero,
-              decoration: null,
+          if (leadingIcon)
+            _leadingIcon(
+                iconColor, constraints.maxWidth, constraints.maxHeight),
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.only(
+                // Never so far in that the row has no room.
+                left: math.max(
+                    0.0,
+                    math.min(
+                        _textLeft(constraints.maxWidth, constraints.maxHeight),
+                        constraints.maxWidth - 16 - _kFieldMinWidth)),
+                right: 16,
+              ),
+              // Fades in as it gains room, rather than appearing at once.
+              child: Opacity(
+                opacity: widget.openWidth == null
+                    ? 1
+                    : ((constraints.maxWidth -
+                                16 -
+                                _textLeft(constraints.maxWidth,
+                                    constraints.maxHeight) -
+                                _kFieldMinWidth) /
+                            _kFieldMinWidth)
+                        .clamp(0.0, 1.0),
+                child: _fieldRow(
+                  config: config,
+                  effectiveTextStyle: effectiveTextStyle,
+                  effectivePlaceholderStyle: effectivePlaceholderStyle,
+                  trailing: trailing,
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          trailing,
         ],
       ),
     );
   }
+
+  Widget _fieldRow({
+    required GlassSearchBarConfig config,
+    required TextStyle effectiveTextStyle,
+    required TextStyle effectivePlaceholderStyle,
+    required Widget trailing,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: CupertinoTextField(
+            key: _textFieldKey,
+            controller: _controller,
+            focusNode: _focusNode,
+            autofocus: false,
+            onTap: config.onSearchFieldTap,
+            onChanged: config.onChanged,
+            onSubmitted: config.onSubmitted,
+            onTapOutside: config.onTapOutside,
+            textInputAction: config.textInputAction,
+            keyboardType: config.keyboardType,
+            autocorrect: config.autocorrect,
+            enableSuggestions: config.enableSuggestions,
+            style: effectiveTextStyle,
+            // When null, Flutter's standard cursor-color resolution
+            // kicks in (textSelectionTheme → Cupertino primaryColor
+            // on iOS → colorScheme.primary). Callers wanting the
+            // pre-0.13.0 "cursor matches textColor" behaviour pass
+            // `cursorColor: textColor` explicitly via [config].
+            cursorColor: config.cursorColor,
+            placeholder: config.hintText,
+            placeholderStyle: effectivePlaceholderStyle,
+            padding: EdgeInsets.zero,
+            decoration: null,
+          ),
+        ),
+        const SizedBox(width: 8),
+        trailing,
+      ],
+    );
+  }
 }
+
+/// Half the search icon's width, for the gap between it and the field's text.
+const _kLeadingIconHalf = 12.0;
+
+/// The least room the field's row needs: some text and its trailing slot.
+const _kFieldMinWidth = 40.0;
 
 /// Clips out the interior of the bar shape for shadow painting.
 class _InverseSearchBarClipper extends CustomClipper<Path> {

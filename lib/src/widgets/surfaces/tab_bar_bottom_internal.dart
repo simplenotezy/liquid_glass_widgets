@@ -272,6 +272,8 @@ class BottomBarTabItem extends StatelessWidget {
     required this.glowOpacity,
     required this.onTap,
     this.semanticOnTap,
+    this.iconKey,
+    this.hidesIcon = false,
     super.key,
   });
 
@@ -321,6 +323,12 @@ class BottomBarTabItem extends StatelessWidget {
   /// The layout passes `() => onTabSelected(i)`. It never takes pointer input,
   /// so the bar's own drag gesture is untouched.
   final VoidCallback? semanticOnTap;
+
+  /// Keys the icon, so a host can find where it is drawn.
+  final GlobalKey? iconKey;
+
+  /// Leaves the icon's place empty, for one drawn elsewhere for a while.
+  final bool hidesIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -424,23 +432,27 @@ class BottomBarTabItem extends StatelessWidget {
                               ),
                             ),
                           ),
-                        IconTheme(
-                          data: IconThemeData(
-                            color: iconColor,
-                            size: iconSize,
-                            // Use the extracted top-level function for testability
-                            shadows: buildIconShadows(
-                              iconColor: iconColor,
-                              thickness: tab.thickness,
-                              selected: selected,
-                              activeIcon: tab.activeIcon,
+                        Opacity(
+                          key: iconKey,
+                          opacity: hidesIcon ? 0 : 1,
+                          child: IconTheme(
+                            data: IconThemeData(
+                              color: iconColor,
+                              size: iconSize,
+                              // Use the extracted top-level function for testability
+                              shadows: buildIconShadows(
+                                iconColor: iconColor,
+                                thickness: tab.thickness,
+                                selected: selected,
+                                activeIcon: tab.activeIcon,
+                              ),
                             ),
-                          ),
-                          child: DefaultTextStyle(
-                            style: DefaultTextStyle.of(context)
-                                .style
-                                .copyWith(color: iconColor),
-                            child: iconWidget,
+                            child: DefaultTextStyle(
+                              style: DefaultTextStyle.of(context)
+                                  .style
+                                  .copyWith(color: iconColor),
+                              child: iconWidget,
+                            ),
                           ),
                         ),
                       ],
