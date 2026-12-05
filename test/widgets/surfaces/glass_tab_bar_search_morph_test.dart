@@ -159,6 +159,68 @@ void main() {
     expect(travelling.dy, lessThanOrEqualTo(bar.center.dy + 0.5));
   });
 
+  for (final seenOpen in [true, false]) {
+    testWidgets(
+        'back from the search the selected tab\'s icon is drawn once all the '
+        'way, from the circle to its tab${seenOpen ? '' : ', the tabs never seen open'}',
+        (tester) async {
+      final morph = ValueNotifier<double?>(null);
+      addTearDown(morph.dispose);
+      var active = !seenOpen;
+      late StateSetter rebuild;
+      await tester.pumpWidget(createTestApp(
+        child: StatefulBuilder(builder: (context, setState) {
+          rebuild = setState;
+          return GlassTabBar.searchable(
+            tabs: _tabs,
+            selectedIndex: 2,
+            onTabSelected: (_) {},
+            maskingQuality: MaskingQuality.off,
+            isSearchActive: active,
+            searchMorph: morph,
+            searchConfig: GlassSearchBarConfig(
+              onSearchToggle: (_) {},
+              expandWhenActive: true,
+              autoFocusOnExpand: false,
+            ),
+          );
+        }),
+      ));
+      await tester.pumpAndSettle();
+      final saved = find.byIcon(CupertinoIcons.bookmark);
+      Offset? resting;
+      if (seenOpen) {
+        resting = tester.getCenter(saved.first);
+        rebuild(() => active = true);
+        await tester.pumpAndSettle();
+      }
+
+      Offset? last;
+      for (var step = 100; step >= 0; step--) {
+        final at = step / 100;
+        morph.value = at;
+        await tester.pump();
+        final shown = saved.evaluate().where((e) {
+          final opacity = e.findAncestorWidgetOfExactType<Opacity>();
+          return opacity == null || opacity.opacity > 0;
+        }).toList();
+        expect(shown, isNotEmpty, reason: 'at $at');
+        // Past the fold the circle's own icon shares the travelling one's
+        // place; before it only the travelling one shows.
+        if (at < 0.9) expect(shown, hasLength(1), reason: 'at $at');
+        final here = tester.getCenter(saved.last);
+        if (last != null) {
+          // No jump: each step moves it a little at most.
+          expect((here - last).distance, lessThan(8), reason: 'at $at');
+        }
+        last = here;
+      }
+      if (resting != null) {
+        expect(last!.dy, closeTo(resting.dy, 0.5));
+      }
+    });
+  }
+
   for (final keeps in [false, true]) {
     testWidgets(
         'dismissed, the words ${keeps ? 'stay' : 'are cleared'} with '

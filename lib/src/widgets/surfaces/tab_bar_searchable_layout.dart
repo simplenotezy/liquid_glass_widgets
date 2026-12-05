@@ -439,8 +439,24 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
   /// The selected tab's icon in the unselected tab row.
   final GlobalKey _selectedIconKey = GlobalKey();
 
-  /// The selected tab's icon's centre in the tab pill, read as a morph starts.
+  /// Where the selected tab's icon's centre sits: across from its slot's
+  /// centre, and down from the tab pill's top. Read whenever the tabs are
+  /// laid out open, and kept: a morph back from the search starts with the
+  /// tabs folded to the circle, where there is no icon in them to read.
   Offset? _selectedIconAt;
+
+  /// Reads [_selectedIconAt] off the tabs as last laid out, if they are open.
+  void _readSelectedIcon(int selectedIndex, int tabCount) {
+    final icon = _selectedIconKey.currentContext?.findRenderObject();
+    final pill = _indicatorKey.currentContext?.findRenderObject();
+    if (icon is! RenderBox || pill is! RenderBox) return;
+    if (!icon.attached || !pill.attached) return;
+    if (!icon.hasSize || !pill.hasSize || tabCount == 0) return;
+    final at = icon.localToGlobal(icon.size.center(Offset.zero)) -
+        pill.localToGlobal(Offset.zero);
+    final slotCentre = pill.size.width * (selectedIndex + 0.5) / tabCount;
+    _selectedIconAt = Offset(at.dx - slotCentre, at.dy);
+  }
 
   /// The selected tab's icon while a host drives the morph: drawn on its own,
   /// it rides the tabs sliding off and glides into the circle they fold to,
@@ -449,6 +465,8 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
     required double height,
     required double floatY,
     required GlassTab tab,
+    required int selectedIndex,
+    required int tabCount,
     required Color from,
     required Color to,
   }) {
@@ -458,21 +476,23 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
     if (morph == null || closed == null || tabW == null) {
       return const SizedBox.shrink();
     }
-    final at = _selectedIconAt ??= () {
-      final icon = _selectedIconKey.currentContext?.findRenderObject();
-      final pill = _indicatorKey.currentContext?.findRenderObject();
-      if (icon is! RenderBox || pill is! RenderBox) return null;
-      if (!icon.hasSize || !pill.hasSize) return null;
-      return icon.localToGlobal(icon.size.center(Offset.zero)) -
-          pill.localToGlobal(Offset.zero);
-    }();
-    if (at == null) return const SizedBox.shrink();
+    if (_selectedIconAt == null) _readSelectedIcon(selectedIndex, tabCount);
+    // Never read (the bar opened on the search): centred in its slot, above
+    // its label.
+    final at = _selectedIconAt ??
+        Offset(
+            0,
+            height / 2 -
+                (widget.labelFontSize * 1.2 + widget.iconLabelSpacing) / 2);
     // With its label in the tabs until they start to fade, then on its own.
     final t = Curves.easeInOutCubic.transform(
         ((morph - _kIconLeavesAt) / (_kTabsFoldAt - _kIconLeavesAt))
             .clamp(0.0, 1.0));
     // From where it sits in the sliding tabs to the folding circle's centre.
-    final fromX = tabW - closed.targetTabW + at.dx;
+    final fromX = tabW -
+        closed.targetTabW +
+        closed.targetTabW * (selectedIndex + 0.5) / tabCount +
+        at.dx;
     final toX = tabW / 2;
     final x = fromX + (toX - fromX) * t;
     final y = at.dy + (height / 2 - at.dy) * t;
@@ -535,7 +555,6 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
       if (searchW != null) _searchWCtrl.value = searchW;
       if (right != null) _searchRightCtrl.value = right;
       _morph = null;
-      _selectedIconAt = null;
       _springFromMorph = true;
       setState(() {});
       return;
@@ -734,6 +753,18 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
 
   @override
   Widget build(BuildContext context) {
+    // At rest with the tabs open, note where the selected icon sits for the
+    // next morph, which may start with them folded.
+    if (_morph == null && !widget.isSearchActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _morph != null || widget.isSearchActive) return;
+        final tabs = widget.tabs;
+        final index = widget.selectedIndex;
+        if (index < 0 || index >= tabs.length) return;
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        _readSelectedIcon(rtl ? tabs.length - 1 - index : index, tabs.length);
+      });
+    }
     if (!widget.adaptiveBrightness && widget.brightnessOverride == null) {
       return _buildBar(context, null);
     }
@@ -1446,6 +1477,8 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                             height: animH,
                             floatY: floatY,
                             tab: tabs[selectedIndex],
+                            selectedIndex: selectedIndex,
+                            tabCount: tabs.length,
                             from: resolvedSelectedIconColor,
                             to: resolvedCollapsedIconColor,
                           ),
